@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>课堂点名器</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23D62027'/%3E%3Ccircle cx='12' cy='9' r='3.2' fill='white'/%3E%3Cpath d='M6.5 19c.8-3 2.8-4.5 5.5-4.5s4.7 1.5 5.5 4.5' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --red:#D62027; --red-dark:#7B1116; --red-light:#F1222A;
+    --bg:#F7F5F4; --ink:#232122; --sub:#6B6263; --line:#E7E0DF;
+    --card:#FFFFFF; --shadow:0 18px 50px rgba(123,17,22,.12);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+    background:var(--bg); color:var(--ink);
+    min-height:100vh; display:flex;
+  }
+  /* 左侧红色装饰条 */
+  .rail{width:14px;background:linear-gradient(180deg,var(--red-light),var(--red-dark));flex:none}
+  .wrap{flex:1;display:flex;flex-direction:column;padding:clamp(18px,3vw,40px);max-width:1280px;margin:0 auto;width:100%}
+
+  header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+  header h1{font-size:clamp(24px,3.4vw,38px);font-weight:800;color:var(--red);letter-spacing:2px}
+  header .meta{color:var(--sub);font-size:15px}
+
+  main{flex:1;display:grid;grid-template-columns:1.5fr 1fr;gap:clamp(16px,2.5vw,32px);margin-top:clamp(16px,3vh,28px);min-height:0}
+
+  /* 姓名大屏 */
+  .stage{
+    background:var(--card);border-radius:24px;box-shadow:var(--shadow);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:clamp(24px,4vw,48px);position:relative;overflow:hidden;min-height:320px;
+  }
+  .stage::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 90% at 50% 0%,rgba(214,32,39,.06),transparent 60%);pointer-events:none}
+  .stage .label{color:var(--sub);font-size:16px;letter-spacing:4px;margin-bottom:18px}
+  .name{
+    font-size:clamp(64px,11vw,136px);font-weight:900;letter-spacing:6px;line-height:1.1;
+    color:#2b78e4;text-align:center;word-break:keep-all;min-height:1.2em;
+  }
+  .stage .hint{margin-top:18px;color:var(--sub);font-size:14px}
+
+  /* 右侧记录 */
+  .side{display:flex;flex-direction:column;gap:16px;min-height:0}
+  .panel{background:var(--card);border-radius:20px;box-shadow:0 8px 28px rgba(123,17,22,.08);padding:18px 20px;display:flex;flex-direction:column;min-height:0}
+  .panel h2{font-size:16px;font-weight:700;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+  .panel h2 span{color:var(--sub);font-weight:400;font-size:13px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;overflow-y:auto;align-content:flex-start;max-height:300px}
+  .chip{background:#FBECEC;color:var(--red-dark);border:1px solid #F3D2D3;border-radius:999px;padding:6px 14px;font-size:15px}
+  .chip.current{background:var(--red);color:#fff;border-color:var(--red)}
+  .empty{color:var(--sub);font-size:14px;padding:8px 2px}
+
+  /* 控制区 */
+  .controls{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:clamp(16px,3vh,28px)}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:14px;font-size:17px;font-weight:700;letter-spacing:1px;transition:transform .12s ease,opacity .12s ease}
+  button:active{transform:scale(.97)}
+  .btn-main{background:var(--red);color:#fff;padding:15px 38px;box-shadow:0 10px 24px rgba(214,32,39,.32)}
+  .btn-main:hover{background:var(--red-light)}
+  .btn-main[disabled]{opacity:.45;cursor:not-allowed}
+  .btn-ghost{background:#fff;color:var(--ink);border:1px solid var(--line);padding:15px 26px}
+  .btn-ghost:hover{border-color:var(--red);color:var(--red)}
+  .switch{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--sub);user-select:none}
+  .switch input{width:18px;height:18px;accent-color:var(--red)}
+
+  @media (max-width:860px){
+    main{grid-template-columns:1fr}
+    .chips{max-height:160px}
+    .stage{min-height:240px}
+  }
+</style>
+</head>
+<body>
+  <div class="rail" aria-hidden="true"></div>
+  <div class="wrap">
+    <header>
+      <h1>有请以下同学回答</h1>
+      <div class="meta" id="meta">共 53 人</div>
+    </header>
+
+    <main>
+      <section class="stage" id="stage">
+        <div class="label">随机点名</div>
+        <div class="name" id="name">准备开始</div>
+        <div class="hint">点击「开始」或按空格键滚动，再点「暂停」定格</div>
+      </section>
+
+      <aside class="side">
+        <div class="panel">
+          <h2>已点同学 <span id="pickedCount">0 / 53</span></h2>
+          <div class="chips" id="pickedList"><div class="empty">还没有点到同学</div></div>
+        </div>
+      </aside>
+    </main>
+
+    <div class="controls">
+      <button class="btn-main" id="toggleBtn">开始</button>
+      <button class="btn-ghost" id="resetBtn">重置名单</button>
+      <label class="switch"><input type="checkbox" id="noRepeat" checked> 不重复点名（点过的不再出现）</label>
+    </div>
+  </div>
+
+<script>
+  const ALL = ["马思宇","姜明宏","韩佳桐","李勃铖","刘笑通","石洪睿","刘思睿","罗卿予","安睿","马天一","苏郁峰","陈星彤","李鑫柠","孙佳瑄","赵伟祺","李沐遥","王雨嘉","施俊熙","孙佳薇","刘姝含","董高卓","李睿","王梓岑","张晓敏","于佳庆","信冠岑","王浩宇","曹澜曦","王梓岳","吴一霖","冯天一","郑宝森","龚珈莹","杜卓伦","徐翊源","宋子凡","栾舒文","喻可欣","刘梓铭","张杰米","陈芊池","巩晓旭","张乃千","洛梓萌","王朝阳","韩昊轩","刘奕雪","杨凯博","张浩辰","宋凝萱","孙雨欣","郭梦遥","徐子杰"];
+
+  let pool = ALL.slice();
+  let picked = [];
+  let rolling = false;
+  let timer = null;
+  let current = null;
+
+  const stage = document.getElementById('stage');
+  const nameEl = document.getElementById('name');
+  const toggleBtn = document.getElementById('toggleBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const noRepeatBox = document.getElementById('noRepeat');
+  const pickedList = document.getElementById('pickedList');
+  const pickedCount = document.getElementById('pickedCount');
+  const meta = document.getElementById('meta');
+  meta.textContent = `共 ${ALL.length} 人`;
+
+  function randFrom(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+  function renderPicked(){
+    pickedCount.textContent = `${picked.length} / ${ALL.length}`;
+    if(picked.length === 0){
+      pickedList.innerHTML = '<div class="empty">还没有点到同学</div>';
+      return;
+    }
+    pickedList.innerHTML = picked.map((n,i)=>
+      `<span class="chip${i===picked.length-1?' current':''}">${n}</span>`
+    ).join('');
+  }
+
+  function showRandom(){
+    const source = noRepeatBox.checked ? pool : ALL;
+    if(source.length === 0) return;
+    current = randFrom(source);
+    nameEl.textContent = current;
+  }
+
+  function start(){
+    const source = noRepeatBox.checked ? pool : ALL;
+    if(source.length === 0){
+      nameEl.textContent = '已全部点完';
+      return;
+    }
+    rolling = true;
+    stage.classList.add('rolling'); stage.classList.remove('done');
+    toggleBtn.textContent = '暂停';
+    timer = setInterval(showRandom, 70);
+  }
+
+  function stop(){
+    rolling = false;
+    clearInterval(timer);
+    stage.classList.remove('rolling'); stage.classList.add('done');
+    toggleBtn.textContent = '开始';
+    if(current){
+      if(noRepeatBox.checked){
+        const idx = pool.indexOf(current);
+        if(idx > -1) pool.splice(idx,1);
+      }
+      picked.push(current);
+      renderPicked();
+    }
+  }
+
+  function toggle(){ rolling ? stop() : start(); }
+
+  toggleBtn.addEventListener('click', toggle);
+  resetBtn.addEventListener('click', ()=>{
+    rolling = false; clearInterval(timer);
+    pool = ALL.slice(); picked = []; current = null;
+    stage.classList.remove('rolling','done');
+    nameEl.textContent = '准备开始';
+    toggleBtn.textContent = '开始';
+    renderPicked();
+  });
+
+  document.addEventListener('keydown', (e)=>{
+    if(e.code === 'Space'){ e.preventDefault(); toggle(); }
+  });
+
+  renderPicked();
+</script>
+</body>
+</html>
